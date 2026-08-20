@@ -1,0 +1,54 @@
+# Root .htaccess for a cPanel-style deploy where the document root is the
+# project folder rather than public/.
+#
+# The ordering matters: anything that genuinely lives inside public/ must be
+# served BEFORE the Laravel-directory blocklist runs. Otherwise uploads served
+# from public/storage are caught by the "storage" entry in that blocklist and
+# returned as 403, even though the symlink is healthy.
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Never re-process a request that has already been mapped into public/.
+    # Without this, the rewrite below runs a second time, fails to find
+    # public/public/... and falls through to index.php, which serves the HTML
+    # page in place of your CSS, JS and images.
+    RewriteRule ^public/ - [L]
+
+    # Force HTTPS
+    RewriteCond %{HTTPS} !=on
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+    # Never serve these, wherever they are
+    RewriteRule ^(\.env|\.git|composer\.json|composer\.lock|package\.json|package-lock\.json|phpunit\.xml|vite\.config\.ts|artisan) - [F,L,NC]
+
+    # 1. Real files and folders inside public/ win.
+    #    This is what makes /storage/... (the uploads symlink), /build/...
+    #    and /favicon.ico work.
+    RewriteCond %{DOCUMENT_ROOT}/public/$1 -f [OR]
+    RewriteCond %{DOCUMENT_ROOT}/public/$1 -d
+    RewriteRule ^(.+)$ public/$1 [L]
+
+    # 2. Only now block the Laravel source directories. Anything reaching this
+    #    point did not exist under public/, so a request for /storage/logs/...
+    #    is still refused while /storage/products/... has already been served.
+    RewriteRule ^(app|bootstrap|config|database|resources|routes|storage|tests|vendor|node_modules)(/|$) - [F,L,NC]
+
+    # 3. Everything else is a Laravel route.
+    RewriteRule ^(.*)$ public/index.php [L]
+</IfModule>
+
+# Uploads are reached through a symlink; Apache will not follow it without this.
+<IfModule mod_rewrite.c>
+    Options +FollowSymLinks
+</IfModule>
+
+# Disable directory listing
+Options -Indexes
+
+# php -- BEGIN cPanel-generated handler, do not edit
+# Set the "ea-php83" package as the default "PHP" programming language.
+<IfModule mime_module>
+  AddHandler application/x-httpd-ea-php83 .php .php8 .phtml
+</IfModule>
+# php -- END cPanel-generated handler, do not edit
